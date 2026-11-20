@@ -46,6 +46,14 @@ interface Entry {
 
 const NONE = "";
 
+/** How `applyValues` lands: by default as a preset, one undo entry, with a toast. */
+export interface ApplyHow {
+  source?: "preset" | "drop";
+  commit?: boolean;
+  effects?: boolean;
+  quiet?: boolean;
+}
+
 export interface PresetsInternal<P extends Params> extends PresetsApi {
   /** Builds the Presets controls into a container. */
   mount(container: Pane | FolderApi): void;
@@ -58,7 +66,15 @@ export interface PresetsInternal<P extends Params> extends PresetsApi {
     partial: boolean,
     label: string,
     version?: number,
+    how?: ApplyHow,
   ): void;
+  /** Adds presets to the saved library (an imported bundle). */
+  importSaved(
+    presets: Record<string, Record<string, unknown>>,
+    version: number,
+  ): boolean;
+  /** Runs with the container each time the Presets controls are built. */
+  onMount(fn: (container: Pane | FolderApi) => void): void;
   entries(): Entry[];
   setSelected(name: string | undefined): void;
   addSource(source: Exclude<PresetSource, "saved">, presets: Entry[]): void;
@@ -102,6 +118,7 @@ export function installPresets<P extends Params>(
   )?.name;
 
   const views: Array<() => void> = [];
+  const mountHooks: Array<(container: Pane | FolderApi) => void> = [];
   let mounted = false;
 
   /** Code first, then file, then saved by save time; later sources shadow earlier ones by name. */
@@ -144,6 +161,7 @@ export function installPresets<P extends Params>(
     partial: boolean,
     label: string,
     from?: number,
+    how: ApplyHow = {},
   ): void {
     const { values: fitted, dropped } = readValues(
       kit,
@@ -159,7 +177,13 @@ export function installPresets<P extends Params>(
         if (inPresets(key)) patch[key] = kit.defaults(key);
       Object.assign(patch, fitted);
     }
-    kit.apply(patch, { label, source: "preset" });
+    kit.apply(patch, {
+      label,
+      source: how.source ?? "preset",
+      commit: how.commit,
+      effects: how.effects,
+    });
+    if (how.quiet) return;
     if (dropped.length > 0) {
       kit.notify(
         `${label}: skipped ${dropped.join(", ")} (no longer in this tool)`,
@@ -185,6 +209,33 @@ export function installPresets<P extends Params>(
     addSource(source, presets) {
       builtIn[source] = presets;
       refresh();
+    },
+    importSaved(presets, from) {
+      let at = Math.max(
+        Date.now(),
+        ...[...saved.values()].map((e) => e.savedAt + 1),
+      );
+      const before = new Map(saved);
+      for (const [name, values] of Object.entries(presets)) {
+        saved.set(name, {
+          name,
+          source: "saved",
+          partial: false,
+          values: deepClone(values),
+          version: from,
+          savedAt: at++,
+        });
+      }
+      if (!persistLibrary()) {
+        saved.clear();
+        for (const [k, v] of before) saved.set(k, v);
+        return false;
+      }
+      refresh();
+      return true;
+    },
+    onMount(fn) {
+      mountHooks.push(fn);
     },
     save(name) {
       const trimmed = name.trim();
@@ -318,6 +369,7 @@ export function installPresets<P extends Params>(
         remove.disabled = !isSaved;
       };
       views.push(render);
+      for (const hook of mountHooks) hook(container);
       render();
     },
   };

@@ -14,6 +14,12 @@ import { matches, onShortcut, type Shortcut } from "./features/keyboard.js";
 import { createStore, memoryStorage } from "./features/store.js";
 import { installActions, type Actions } from "./features/actions.js";
 import {
+  installSharing,
+  type PresetBundle,
+  type PresetRecipes,
+  type Sharing,
+} from "./features/sharing.js";
+import {
   installPresets,
   type PresetsApi,
   type PresetsInternal,
@@ -65,6 +71,15 @@ export interface KitOptions<P extends Params> {
    * own; place them with `ui.addPresets` / `ui.addActions`, or not at all.
    */
   appendPanels?: boolean;
+  /**
+   * Code recipes, read-only: `{ calm: { speed: 2 } }` applies as a patch;
+   * `{ base: { values: {...}, partial: false } }` replaces everything.
+   */
+  presets?: PresetRecipes<P>;
+  /** Relative URL of the read-only seed bundle, or `false`. Default `"presets.json"`. */
+  presetsFile?: string | false;
+  /** `false` ignores `.json` files dropped on the window. */
+  drop?: boolean;
   /** Undo history settings, or `false` for none. */
   undo?: false | UndoOptions;
   /** Shortcut settings, or `false` to register none. */
@@ -150,7 +165,12 @@ export interface Ui<P extends Params> {
    */
   addActions(container: Container): void;
   /** The preset library. */
-  presets: PresetsApi;
+  presets: PresetsApi & {
+    /** The library as a bundle (seed-file and saved presets); downloads `presets.json` unless `download: false`. */
+    export(options?: { download?: boolean }): PresetBundle;
+    /** Settles once the seed `presets.json` has loaded or failed. */
+    ready(): Promise<void>;
+  };
   /**
    * Places the Presets controls in a container of your choice. Without this
    * call they are appended to the pane in a collapsed folder.
@@ -275,7 +295,19 @@ function finish<P extends Params>(
     installKeyboard(kit, history, options.keyboard ?? {});
   const presets = installPresets(kit, store, storage ?? {});
   const actions = installActions(kit, session, store);
-  const ui = makeUi(kit, { history, session, presets, actions });
+  const sharing = installSharing(
+    kit,
+    presets,
+    session,
+    {
+      recipes: options.presets,
+      file: options.presetsFile,
+      drop: options.drop,
+      version: storage?.version ?? 1,
+    },
+    existing,
+  );
+  const ui = makeUi(kit, { history, session, presets, actions, sharing });
   kits.set(ui, kit);
   if (options.appendPanels !== false) appendPanels(kit, presets, actions);
   options.hot?.dispose(() => ui.dispose());
@@ -317,6 +349,7 @@ interface Features<P extends Params> {
   session: Session | null;
   presets: PresetsInternal<P>;
   actions: Actions;
+  sharing: Sharing;
 }
 
 function defaultLabel(keys: string[]): string {
@@ -352,7 +385,7 @@ function installKeyboard<P extends Params>(
 
 function makeUi<P extends Params>(
   kit: Kit<P>,
-  { history, presets, actions }: Features<P>,
+  { history, presets, actions, sharing }: Features<P>,
 ): Ui<P> {
   function transaction<T>(label: string, fn?: () => T): T | TransactionHandle {
     const handle = kit.begin(label);
@@ -406,6 +439,8 @@ function makeUi<P extends Params>(
       apply: (name) => presets.apply(name),
       remove: (name) => presets.remove(name),
       list: () => presets.list(),
+      export: (options) => sharing.export(options),
+      ready: () => sharing.ready,
       get selected() {
         return presets.selected;
       },

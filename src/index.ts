@@ -32,3 +32,14 @@ export type {
   PlusTab,
   PlusTabPage,
 } from "./core/plus-types.js";
+export type {
+  PresetsApi,
+  PresetInfo,
+  PresetSource,
+  StoredPresets,
+} from "./features/presets.js";
+export type {
+  PresetBundle,
+  PresetRecipe,
+  PresetRecipes,
+} from "./features/sharing.js";
