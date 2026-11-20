@@ -84,6 +84,8 @@ export interface KitOptions<P extends Params> {
   undo?: false | UndoOptions;
   /** Shortcut settings, or `false` to register none. */
   keyboard?: false | KeyboardOptions;
+  /** `false` stores presets but not the session (values start from the defaults on reload). */
+  session?: boolean;
   /** Session and preset storage settings, or `false` to keep nothing across reloads. */
   storage?: false | StorageOptions;
   /**
@@ -282,9 +284,10 @@ function finish<P extends Params>(
     storage ? storage.storage : memoryStorage(),
     (m, c) => kit.notify(m, c),
   );
-  const session: Session | null = storage
-    ? installSession(kit, store, storage, existing)
-    : null;
+  const session: Session | null =
+    storage && options.session !== false
+      ? installSession(kit, store, storage, existing)
+      : null;
   installDynamicProps(kit);
   if (options.mobile !== false)
     installMobileCollapse(kit, options.mobile ?? SMALL_SCREEN);

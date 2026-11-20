@@ -170,13 +170,14 @@ other than `params` are never tracked.
 
 ## React (`@kty/tweakpane-plus/react`, in v0.1)
 
-`usePane(defaultParams, builder)` owns the params object and keeps it across
+`usePane(defaultParams, builder, options)` owns the params object and keeps it across
 StrictMode's dev double-mount (sky currently builds a new one per mount and loses
 the first). The builder is imperative — the same code a vanilla sketch writes.
-`useParam("key")` (built on `useSyncExternalStore`) re-renders components that show
-a value in JSX; render loops read `params` directly and re-render nothing.
-Auto-cleanup on hot reload where `import.meta.hot` exists (`hmr: false` opts out);
-`dispose()` on unmount.
+`tool.useParam("key")` / `useParam(tool, "key")` (built on `useSyncExternalStore`)
+re-renders components that show a value in JSX; render loops read `params` directly
+and re-render nothing. A pane left alive under the same id by a hot reload is
+disposed and replaced (`hmr: false` makes the duplicate throw instead);
+`dispose()` on unmount. See "Changed during implementation" below.
 
 ## Project
 
@@ -224,3 +225,55 @@ guidance):
 Adopted from sky: the `bind(folder, key, opts, effect)` shape, the structural
 `ResettableBinding` type (so plugin controls work without Tweakpane's generics),
 and code-defined partial presets.
+
+## Changed during implementation (v0.1)
+
+Decisions the code made that this document did not, or made differently. Each
+was chosen to keep the spec's intent; revisit any of them freely.
+
+- **Hot reload.** Library code cannot see the consumer's `import.meta.hot`
+  (it belongs to whichever module it appears in). Vanilla code passes it in:
+  `createPane({ …, hot: import.meta.hot })`. The React adapter relies on React's
+  own effect cleanup (Fast Refresh re-runs effects) and, for a module re-run that
+  never unmounted, replaces a live pane with the same id instead of throwing
+  (`replaceExisting` on `createPane`/`attach`; `hmr: false` turns it off).
+- **`useParam` takes the handle**, as `tool.useParam("key")` or
+  `useParam(tool, "key")`, rather than reading a React context. No provider to
+  forget, and the key stays typed against the params object.
+- **Typed containers.** `pane`, its folders and tab pages are typed as
+  `PlusPane<P>` / `PlusFolder<P>` / `PlusTabPage<P>`: Tweakpane's own interfaces
+  extended with params-aware `addBinding` / `addFolder`, so they still go anywhere a
+  `Pane` is expected. `@tweakpane/core` is an optional peer dependency for its types,
+  as it already is for Tweakpane.
+- **Transactions** also come as a handle, `ui.transaction(label)` → `{ end() }`,
+  and accept an async function. A canvas drag spans many events, which a
+  synchronous callback cannot.
+- **Storage layout.** `tweakpane-plus:<id>:session`, `…:presets` and `…:selected`,
+  each JSON with a `version` (the `storage.version` option, default 1). `beforeSave`
+  carries growing-type's "persist a stashed value" hook. With `storage: false`,
+  presets still work for the session, in memory.
+- **Code recipes** are `{ name: patch }`, or `{ name: { values, partial: false } }`
+  for a full replacement. The second shape is recognised only when an entry has
+  exactly the keys `values` and `partial`.
+- **Export** writes seed-file and saved presets, not code recipes: those already
+  live in code, and re-exporting them would turn patches into file presets.
+- **Boot** never lands on a *partial* code recipe ("grain off" is a tweak, not a
+  direction), and it never overrides edits made while `presets.json` loads.
+- **`forgetSession()`** also clears the remembered preset selection. It keeps the
+  preset library, which is the user's own work.
+- **"Is the user typing?"** treats checkboxes, radios, buttons, range and colour
+  inputs as not typing. Otherwise ⌘Z would stop working after a checkbox click
+  leaves focus on it.
+- **Reselecting** the already-selected preset is not a change to a `<select>`.
+  To re-apply a preset, pick "—" first. Picking "—" also deselects.
+- **Presets and Reset all** are appended in a microtask after `createPane`, so the
+  author's synchronous setup comes first. Calling `ui.addPresets` / `ui.addActions`
+  later than that appends a second copy. `appendPanels: false` turns it off.
+- **CI** landed with the walking skeleton (#12), not with the release (#11), so the
+  parallel lanes merge against a guard.
+- **Release.** `pnpm release x.y.z` commits the version bump on the branch, then
+  tags a detached commit on top that force-adds `dist/`. The branch never carries
+  `dist/`. The tag does, which is what a git install needs.
+- **Standalone entries** are `withUndo` / `withPersist` / `withPresets` /
+  `withReset(pane, params, { id })` and `createToast(element)`. Each is `attach`
+  with only its feature on. The pipeline always comes along.

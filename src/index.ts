@@ -15,6 +15,7 @@ export type { UndoOptions } from "./features/undo.js";
 export type { StorageOptions, StoredSession } from "./features/persist.js";
 export type {
   ChangeSource,
+  Container,
   Effect,
   KeySettings,
   KeysConfig,
