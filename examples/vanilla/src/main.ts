@@ -15,6 +15,7 @@ const defaults = {
   origin: { x: 0.5, y: 0.5 },
   shape: "circle",
   trails: false,
+  fade: 40,
 };
 type Params = typeof defaults;
 
@@ -45,7 +46,7 @@ const { pane, params, ui } = createPane({
   hot: import.meta.hot,
 });
 
-const field = pane.addFolder({ title: "Field" });
+const field = pane.addFolder({ title: (p) => `Field · ${p.starCount} stars` });
 field.addBinding(params, "starCount", { min: 10, max: 2000, step: 10 });
 field.addBinding(params, "seed", { min: 1, max: 100, step: 1 });
 field.addBinding(params, "speed", { min: 0, max: 5 });
@@ -56,6 +57,8 @@ look.addBinding(params, "shape", {
   options: { circle: "circle", square: "square" },
 });
 look.addBinding(params, "trails");
+// Only matters with trails on: hides itself otherwise, after undo and presets too.
+look.addBinding(params, "fade", { min: 5, max: 120, hidden: (p) => !p.trails });
 look.addBinding(params, "origin", {
   x: { min: 0, max: 1 },
   y: { min: 0, max: 1 },
@@ -92,7 +95,7 @@ new p5((p: p5) => {
     dragging = null;
   };
   p.draw = () => {
-    p.background(13, 13, 16, params.trails ? 40 : 255);
+    p.background(13, 13, 16, params.trails ? params.fade : 255);
     const ox = params.origin.x * p.width;
     const oy = params.origin.y * p.height;
     p.noStroke();

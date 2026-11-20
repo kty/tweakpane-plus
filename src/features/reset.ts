@@ -12,7 +12,7 @@ export function installResetButtons<P extends Params>(kit: Kit<P>): void {
   const releaseStyles = useStyles(kit.pane.document);
   const buttons: Array<{ row: HTMLElement; button: HTMLButtonElement }> = [];
 
-  kit.onBinding((binding, key, options) => {
+  kit.onBinding((binding, key) => {
     const row = binding.element;
     if (!row.querySelector(".tp-lblv_v")) {
       if (kit.debug)
@@ -21,16 +21,16 @@ export function installResetButtons<P extends Params>(kit: Kit<P>): void {
         );
       return;
     }
-    const label = typeof options.label === "string" ? options.label : key;
+    const label = () => binding.label || key;
     const button = row.ownerDocument.createElement("button");
     button.type = "button";
     button.className = "tpp-reset";
     button.textContent = "↺";
-    button.title = `Reset ${label}`;
-    button.setAttribute("aria-label", `Reset ${label} to its default`);
+    button.title = "Reset to default";
+    button.setAttribute("aria-label", "Reset to default");
     button.addEventListener("click", (event) => {
       event.stopPropagation();
-      resetKey(kit, key, `Reset ${label}`);
+      resetKey(kit, key, `Reset ${label()}`);
     });
     row.classList.add("tpp-row");
     row.appendChild(button);

@@ -16,3 +16,13 @@ export type {
   Params,
   ToastCategory,
 } from "./core/types.js";
+export type {
+  Dynamic,
+  PlusBindingParams,
+  PlusContainer,
+  PlusFolder,
+  PlusFolderParams,
+  PlusPane,
+  PlusTab,
+  PlusTabPage,
+} from "./core/plus-types.js";

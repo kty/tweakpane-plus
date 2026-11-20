@@ -95,7 +95,6 @@ export class Kit<P extends Params> {
   private readonly settings_ = new Map<ParamKey<P>, KeySettings<P>>();
   private readonly keyOrder_ = new Map<ParamKey<P>, number>();
   private readonly bindingKeys_ = new WeakMap<object, ParamKey<P>>();
-  private readonly bindingLabels_ = new WeakMap<object, string>();
   private readonly bindings_ = new Map<ParamKey<P>, Set<BindingApi>>();
   private readonly trackedBindings_: Array<
     [BindingApi, ParamKey<P>, Record<string, unknown>]
@@ -337,10 +336,6 @@ export class Kit<P extends Params> {
       return;
     }
     this.bindingKeys_.set(binding, key);
-    this.bindingLabels_.set(
-      binding,
-      typeof options.label === "string" ? options.label : key,
-    );
     let set = this.bindings_.get(key);
     if (!set) this.bindings_.set(key, (set = new Set()));
     set.add(binding);
@@ -461,7 +456,7 @@ export class Kit<P extends Params> {
     if (!deepEqual(now, this.committed_[key])) {
       if (!this.gesture_) {
         this.gesture_ = {
-          label: this.bindingLabels_.get(ev.target as object) ?? key,
+          label: (ev.target as BindingApi).label || key,
           from: new Map(),
         };
       }

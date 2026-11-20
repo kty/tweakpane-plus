@@ -4,6 +4,8 @@ import { Kit, type TransactionHandle } from "./core/kit.js";
 import { walk } from "./core/walk.js";
 import { createToast, type ToastOptions } from "./features/toast.js";
 import { installResetButtons, resetKey } from "./features/reset.js";
+import { installDynamicProps } from "./features/dynamic.js";
+import type { PlusBindingParams, PlusPane } from "./core/plus-types.js";
 import type {
   BindingApi,
   Container,
@@ -46,8 +48,12 @@ export interface AttachOptions<P extends Params> extends KitOptions<P> {}
 
 /** The `ui` handle. Every method is a plain closure, safe to destructure. */
 export interface Ui<P extends Params> {
-  /** The Tweakpane instance; `addBinding` / `addFolder` / `addTab` are tracked automatically. */
-  pane: Pane;
+  /**
+   * The Tweakpane instance; `addBinding` / `addFolder` / `addTab` are tracked
+   * automatically and accept `hidden` / `disabled` / `label` / `title` as
+   * functions of the params.
+   */
+  pane: PlusPane<P>;
   /** The live params object. */
   params: P;
   /**
@@ -66,7 +72,7 @@ export interface Ui<P extends Params> {
   bind<K extends ParamKey<P>>(
     container: Container,
     key: K,
-    options?: Record<string, unknown>,
+    options?: PlusBindingParams<P>,
     settings?: KeySettings<P>,
   ): BindingApi;
   /** Returns one param to its code default through the pipeline (one undo entry). */
@@ -154,6 +160,7 @@ function finish<P extends Params>(
     kit.notify = toast.show;
     kit.addDisposer(toast.dispose);
   }
+  installDynamicProps(kit);
   if (options.resetButtons !== false) installResetButtons(kit);
   const ui = makeUi(kit);
   options.hot?.dispose(() => ui.dispose());
@@ -183,7 +190,7 @@ function makeUi<P extends Params>(kit: Kit<P>): Ui<P> {
   }
 
   return {
-    pane: kit.pane,
+    pane: kit.pane as PlusPane<P>,
     params: kit.params,
     set(patch, options) {
       kit.apply(patch, {
