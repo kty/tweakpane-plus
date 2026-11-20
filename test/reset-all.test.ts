@@ -60,6 +60,19 @@ describe("Reset all", () => {
     expect(params).toEqual({ a: 5, b: 6 });
   });
 
+  it("lands on the defaults after a reload, even with a preset selected", async () => {
+    const id = uid();
+    const first = make({ id, params: { a: 1 } });
+    first.set({ a: 4 });
+    first.presets.save("Four");
+    first.reset();
+    expect(first.presets.selected).toBeUndefined();
+    first.dispose();
+    const second = make({ id, params: { a: 1 } });
+    await second.presets.ready();
+    expect(second.params.a).toBe(1);
+  });
+
   it("clears the stored session and keeps saving afterwards", () => {
     vi.useFakeTimers();
     const id = uid();
@@ -68,7 +81,7 @@ describe("Reset all", () => {
     vi.runAllTimers();
     expect(stored(id)).not.toBeNull();
     reset();
-    expect(stored(id)).toBeNull();
+    expect(JSON.parse(stored(id)!).values).toEqual({});
     set({ a: 7 });
     vi.runAllTimers();
     expect(JSON.parse(stored(id)!).values).toEqual({ a: 7 });

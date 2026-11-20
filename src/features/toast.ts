@@ -32,7 +32,8 @@ export function createToast(
 ): Toast {
   const duration = options.duration ?? 1800;
   const categories = options.categories ?? {};
-  const releaseStyles = useStyles();
+  const doc = themeSource()?.ownerDocument ?? document;
+  const releaseStyles = useStyles(doc);
   let el: HTMLElement | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -40,15 +41,15 @@ export function createToast(
     show(message, category = "info") {
       if (categories[category] === false) return;
       if (!el) {
-        el = document.createElement("div");
+        el = doc.createElement("div");
         el.className = "tpp-toast";
         el.setAttribute("role", "status");
         el.setAttribute("aria-live", "polite");
-        document.body.appendChild(el);
+        doc.body.appendChild(el);
       }
       const source = themeSource();
       if (source) {
-        const computed = getComputedStyle(source);
+        const computed = (doc.defaultView ?? window).getComputedStyle(source);
         for (const name of THEME_VARS) {
           const value = computed.getPropertyValue(name);
           if (value) el.style.setProperty(name, value);

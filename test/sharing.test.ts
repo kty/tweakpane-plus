@@ -219,6 +219,20 @@ describe("drag and drop", () => {
     expect(params).toEqual({ a: 2, b: 1 });
   });
 
+  it("doesn't report keys kept out of presets on purpose as dropped", async () => {
+    const { params } = make({
+      params: { a: 1, fps: 60 },
+      keys: { fps: { presets: false } },
+    });
+    dropFile(
+      "look.json",
+      JSON.stringify({ name: "Look", values: { a: 5, fps: 1 } }),
+    );
+    await settle();
+    expect(params).toEqual({ a: 5, fps: 60 });
+    expect(toastText()).toBe("Dropped “Look”");
+  });
+
   it("applies a dropped bare params object", async () => {
     noFile();
     const { params } = make({ params: { a: 1 } });
@@ -239,6 +253,16 @@ describe("drag and drop", () => {
     await settle();
     expect(presets.list().map((p) => p.name)).toEqual(["x", "y"]);
     expect(toastText()).toBe("Imported 2 presets from bundle.json");
+  });
+
+  it("refuses a JSON file that names none of the tool's params", async () => {
+    noFile();
+    const { params, set } = make({ params: { a: 1, b: 2 } });
+    set({ a: 5 });
+    dropFile("package.json", JSON.stringify({ name: "x", version: "1.0.0" }));
+    await settle();
+    expect(params).toEqual({ a: 5, b: 2 });
+    expect(toastText()).toBe("Couldn't read package.json: not a preset");
   });
 
   it("toasts instead of throwing on invalid JSON", async () => {
@@ -297,6 +321,20 @@ describe("boot precedence", () => {
     expect(params.a).toBe(8);
     expect(effect).toHaveBeenCalledTimes(1);
     expect(undo()).toBe(false);
+  });
+
+  it("waits for the seed file before booting into a full code recipe", async () => {
+    serve({
+      "/tools/sky/presets.json": { presets: { dusk: { values: { a: 8 } } } },
+    });
+    const { params, presets } = make({
+      params: { a: 1 },
+      presets: { base: { values: { a: 3 }, partial: false } },
+    });
+    expect(params.a).toBe(1);
+    await presets.ready();
+    expect(params.a).toBe(8);
+    expect(presets.selected).toBe("dusk");
   });
 
   it("never boots into a partial code recipe", async () => {

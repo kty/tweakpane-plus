@@ -10,7 +10,8 @@ import {
   type UndoHistory,
   type UndoOptions,
 } from "./features/undo.js";
-import { matches, onShortcut, type Shortcut } from "./features/keyboard.js";
+import { installKeyboard, type KeyboardOptions } from "./features/keyboard.js";
+export type { KeyboardOptions };
 import { createStore, memoryStorage } from "./features/store.js";
 import { installActions, type Actions } from "./features/actions.js";
 import {
@@ -29,11 +30,7 @@ import {
   type Session,
   type StorageOptions,
 } from "./features/persist.js";
-import {
-  installMobileCollapse,
-  SMALL_SCREEN,
-  togglePanel,
-} from "./features/panel.js";
+import { installMobileCollapse, SMALL_SCREEN } from "./features/panel.js";
 import type { PlusBindingParams, PlusPane } from "./core/plus-types.js";
 import type {
   BindingApi,
@@ -93,23 +90,6 @@ export interface KitOptions<P extends Params> {
    * `"(max-width: 640px)"`; `false` leaves folders as authored.
    */
   mobile?: false | string;
-}
-
-/** The kit registers these shortcuts only. Each takes a combo, a list of combos, or `false`. */
-export interface KeyboardOptions {
-  /** Default `"mod+z"` (⌘Z / Ctrl+Z). */
-  undo?: Shortcut;
-  /** Default `["mod+shift+z", "mod+y"]`. */
-  redo?: Shortcut;
-  /** Toggles the panel. Default `"h"`. */
-  hide?: Shortcut;
-  /**
-   * `"pane"` (default) toggles Tweakpane's own hidden state; `"class"` toggles
-   * `hideClass` on the host container instead, so CSS can animate the panel away.
-   */
-  hideMode?: "pane" | "class";
-  /** The class `hideMode: "class"` toggles. Default `"tpp-hidden"`. */
-  hideClass?: string;
 }
 
 export interface CreatePaneConfig<P extends Params> extends KitOptions<P> {
@@ -272,6 +252,20 @@ function finish<P extends Params>(
   options: KitOptions<P>,
   existing: boolean,
 ): PaneKit<P> {
+  try {
+    return install(kit, options, existing);
+  } catch (error) {
+    // Frees the id, so a corrected retry doesn't hit "duplicate id".
+    kit.dispose();
+    throw error;
+  }
+}
+
+function install<P extends Params>(
+  kit: Kit<P>,
+  options: KitOptions<P>,
+  existing: boolean,
+): PaneKit<P> {
   if (options.toast !== false) {
     const toast = createToast(() => kit.pane.element, options.toast);
     kit.notify = toast.show;
@@ -297,7 +291,9 @@ function finish<P extends Params>(
   if (options.keyboard !== false)
     installKeyboard(kit, history, options.keyboard ?? {});
   const presets = installPresets(kit, store, storage ?? {});
-  const actions = installActions(kit, session, store);
+  const actions = installActions(kit, session, store, () =>
+    presets.setSelected(undefined),
+  );
   const sharing = installSharing(
     kit,
     presets,
@@ -310,7 +306,7 @@ function finish<P extends Params>(
     },
     existing,
   );
-  const ui = makeUi(kit, { history, session, presets, actions, sharing });
+  const ui = makeUi(kit, { history, presets, actions, sharing });
   kits.set(ui, kit);
   if (options.appendPanels !== false) appendPanels(kit, presets, actions);
   options.hot?.dispose(() => ui.dispose());
@@ -349,7 +345,6 @@ function appendPanels<P extends Params>(
 
 interface Features<P extends Params> {
   history: UndoHistory | null;
-  session: Session | null;
   presets: PresetsInternal<P>;
   actions: Actions;
   sharing: Sharing;
@@ -359,30 +354,10 @@ function defaultLabel(keys: string[]): string {
   return keys.length === 1 ? keys[0]! : "Change";
 }
 
-function installKeyboard<P extends Params>(
-  kit: Kit<P>,
-  history: UndoHistory | null,
-  options: KeyboardOptions,
-): void {
-  const undo = options.undo ?? "mod+z";
-  const redo = options.redo ?? ["mod+shift+z", "mod+y"];
-  const hide = options.hide ?? "h";
-  const win = kit.pane.document.defaultView;
-  if (!win) return;
-  kit.addDisposer(
-    onShortcut(win, (event) => {
-      if (history && matches(event, undo)) return (history.undo(), true);
-      if (history && matches(event, redo)) return (history.redo(), true);
-      if (matches(event, hide)) {
-        togglePanel(
-          kit,
-          options.hideMode ?? "pane",
-          options.hideClass ?? "tpp-hidden",
-        );
-        return true;
-      }
-      return false;
-    }),
+function alreadyPlaced(method: string): void {
+  console.warn(
+    `[tweakpane-plus] ui.${method}: these controls are already in the pane. ` +
+      "Call it during setup, before the kit appends them on its own.",
   );
 }
 
@@ -435,6 +410,7 @@ function makeUi<P extends Params>(
       actions.forgetSession();
     },
     addActions(container) {
+      if (actions.mounted) return alreadyPlaced("addActions");
       actions.mount(container as Pane);
     },
     presets: {
@@ -449,6 +425,7 @@ function makeUi<P extends Params>(
       },
     },
     addPresets(container) {
+      if (presets.mounted) return alreadyPlaced("addPresets");
       presets.mount(container as Pane);
     },
     notify(message, category) {

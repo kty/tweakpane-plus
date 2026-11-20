@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { Pane } from "tweakpane";
 import {
+  attach,
   createPane,
   type CreatePaneConfig,
   type PaneKit,
@@ -136,6 +138,19 @@ describe("small screens", () => {
     const { pane } = make({ params: { a: 1 } });
     const one = pane.addFolder({ title: "One" });
     const two = one.addFolder({ title: "Two", expanded: true });
+    expect(one.expanded).toBe(false);
+    expect(two.expanded).toBe(false);
+  });
+
+  it("collapse the folders of a pane passed to attach", () => {
+    screen(true);
+    const pane = new Pane({ container: container() });
+    const params = { a: 1 };
+    const one = pane.addFolder({ title: "One" });
+    const two = one.addFolder({ title: "Two" });
+    one.addBinding(params, "a");
+    kits.push(attach(pane, params, { id: uid(), storage: false }));
+    kits.push(pane);
     expect(one.expanded).toBe(false);
     expect(two.expanded).toBe(false);
   });

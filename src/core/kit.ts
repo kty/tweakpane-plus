@@ -235,11 +235,6 @@ export class Kit<P extends Params> {
     return this.disposed_;
   }
 
-  /** True while the pipeline is writing values itself. */
-  get applying(): boolean {
-    return this.muted_ > 0;
-  }
-
   // ── Interception ──────────────────────────────────────────────────────────
 
   /**
@@ -361,12 +356,6 @@ export class Kit<P extends Params> {
       remove(this.trackedBindings_, entry);
       origDispose.call(binding);
     };
-  }
-
-  /** Every tracked binding, for features that decorate after the fact. */
-  bindings(key?: ParamKey<P>): BindingApi[] {
-    if (key !== undefined) return [...(this.bindings_.get(key) ?? [])];
-    return this.trackedBindings_.map(([b]) => b);
   }
 
   // ── The pipeline: programmatic changes ────────────────────────────────────
@@ -556,11 +545,6 @@ export class Kit<P extends Params> {
 
   private notifyUpdate_(keys: ParamKey<P>[]): void {
     for (const hook of [...this.updateHooks_]) hook(keys);
-  }
-
-  /** Re-runs update hooks for every key (dynamic props after the builder ran). */
-  touchAll(): void {
-    this.notifyUpdate_(this.keys);
   }
 
   private assertLive_(): void {

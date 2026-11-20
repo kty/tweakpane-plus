@@ -1,3 +1,8 @@
+import type { Kit } from "../core/kit.js";
+import type { Params } from "../core/types.js";
+import { togglePanel } from "./panel.js";
+import type { UndoHistory } from "./undo.js";
+
 /**
  * Keyboard shortcuts. The kit registers undo, redo and hide only, each
  * configurable or `false`, and all of them stand aside while the user types.
@@ -94,4 +99,49 @@ export function onShortcut(
   };
   win.addEventListener("keydown", listener);
   return () => win.removeEventListener("keydown", listener);
+}
+
+/** The kit registers these shortcuts only. Each takes a combo, a list of combos, or `false`. */
+export interface KeyboardOptions {
+  /** Default `"mod+z"` (⌘Z / Ctrl+Z). */
+  undo?: Shortcut;
+  /** Default `["mod+shift+z", "mod+y"]`. */
+  redo?: Shortcut;
+  /** Toggles the panel. Default `"h"`. */
+  hide?: Shortcut;
+  /**
+   * `"pane"` (default) toggles Tweakpane's own hidden state; `"class"` toggles
+   * `hideClass` on the host container instead, so CSS can animate the panel away.
+   */
+  hideMode?: "pane" | "class";
+  /** The class `hideMode: "class"` toggles. Default `"tpp-hidden"`. */
+  hideClass?: string;
+}
+
+/** Registers undo, redo and hide on the pane's window. */
+export function installKeyboard<P extends Params>(
+  kit: Kit<P>,
+  history: UndoHistory | null,
+  options: KeyboardOptions,
+): void {
+  const undo = options.undo ?? "mod+z";
+  const redo = options.redo ?? ["mod+shift+z", "mod+y"];
+  const hide = options.hide ?? "h";
+  const win = kit.pane.document.defaultView;
+  if (!win) return;
+  kit.addDisposer(
+    onShortcut(win, (event) => {
+      if (history && matches(event, undo)) return (history.undo(), true);
+      if (history && matches(event, redo)) return (history.redo(), true);
+      if (matches(event, hide)) {
+        togglePanel(
+          kit,
+          options.hideMode ?? "pane",
+          options.hideClass ?? "tpp-hidden",
+        );
+        return true;
+      }
+      return false;
+    }),
+  );
 }

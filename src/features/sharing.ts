@@ -124,6 +124,7 @@ export function installSharing<P extends Params>(
   if (recipes.length) presets.addSource("code", recipes);
 
   // Boot: decide now if we can, or once the seed file is in.
+  let seeding = false;
   let touched = false;
   const stopWatching = kit.onCommit(() => (touched = true));
   let booted = !!session?.restored;
@@ -138,6 +139,7 @@ export function installSharing<P extends Params>(
       // code recipes are tweaks rather than directions, so they never boot.
       const candidates = all.filter((e) => !(e.source === "code" && e.partial));
       const saved = candidates.filter((e) => e.source === "saved");
+      if (!saved.length && !final && seeding) return; // the seed file may hold a later one
       pick = (saved.length ? saved : candidates).at(-1);
       if (!pick && !final) return;
     }
@@ -169,6 +171,7 @@ export function installSharing<P extends Params>(
       url = undefined;
     }
     if (url && /^https?:|^file:/.test(url)) {
+      seeding = true;
       ready = fetch(url)
         .then((response) => (response.ok ? response.json() : undefined))
         .then((json) => {
@@ -256,7 +259,12 @@ export function installSharing<P extends Params>(
           return;
         }
         const parsed = parsePresets(json);
-        if (!parsed) {
+        // A bare object that names none of the params (package.json, say) is not a preset.
+        if (
+          !parsed ||
+          (parsed.kind === "single" &&
+            !Object.keys(parsed.values).some((k) => kit.has(k)))
+        ) {
           kit.notify(`Couldn't read ${file.name}: not a preset`, "preset");
           return;
         }

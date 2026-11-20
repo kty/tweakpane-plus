@@ -28,9 +28,10 @@ export interface StoredSession {
 export interface Session {
   /** True when a stored session was applied at start-up. */
   readonly restored: boolean;
-  /** Writes now, skipping the debounce. */
-  flush(): void;
-  /** Removes the stored session; auto-save continues. */
+  /**
+   * Stores an empty session, so a reload lands on the code defaults rather
+   * than booting into a preset; auto-save continues.
+   */
   clear(): void;
   /** Removes the stored session and stops writing until reload. */
   forget(): void;
@@ -65,10 +66,12 @@ export function readValues<P extends Params>(
     }
   }
   for (const key of Object.keys(raw)) {
-    if (!kit.has(key) || !include(key)) {
+    if (!kit.has(key)) {
       dropped.push(key);
       continue;
     }
+    // Kept out on purpose (persist: false, presets: false): not news to the user.
+    if (!include(key)) continue;
     const fallback = kit.defaults(key);
     if (!sameShape(raw[key], fallback)) {
       dropped.push(key);
@@ -150,14 +153,11 @@ export function installSession<P extends Params>(
     get restored() {
       return restored;
     },
-    flush: () => {
-      dirty = true;
-      save();
-    },
     clear() {
       clearTimeout(timer);
       dirty = false;
-      store.remove("session");
+      if (store.enabled)
+        store.write("session", { version, values: {} } satisfies StoredSession);
     },
     forget() {
       clearTimeout(timer);

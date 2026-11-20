@@ -51,6 +51,7 @@ export interface ApplyHow {
   source?: "preset" | "drop";
   commit?: boolean;
   effects?: boolean;
+  /** Skips the success toast. Dropped keys are still reported. */
   quiet?: boolean;
 }
 
@@ -78,7 +79,6 @@ export interface PresetsInternal<P extends Params> extends PresetsApi {
   entries(): Entry[];
   setSelected(name: string | undefined): void;
   addSource(source: Exclude<PresetSource, "saved">, presets: Entry[]): void;
-  readonly kit: Kit<P>;
 }
 
 /**
@@ -183,19 +183,17 @@ export function installPresets<P extends Params>(
       commit: how.commit,
       effects: how.effects,
     });
-    if (how.quiet) return;
     if (dropped.length > 0) {
       kit.notify(
         `${label}: skipped ${dropped.join(", ")} (no longer in this tool)`,
         "preset",
       );
-    } else {
+    } else if (!how.quiet) {
       kit.notify(label, "preset");
     }
   }
 
   const api: PresetsInternal<P> = {
-    kit,
     get mounted() {
       return mounted;
     },

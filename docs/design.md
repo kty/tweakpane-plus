@@ -277,3 +277,13 @@ was chosen to keep the spec's intent; revisit any of them freely.
 - **Standalone entries** are `withUndo` / `withPersist` / `withPresets` /
   `withReset(pane, params, { id })` and `createToast(element)`. Each is `attach`
   with only its feature on. The pipeline always comes along.
+- **Reset all survives a reload.** It stores an empty session and clears the
+  remembered preset, so the boot rule doesn't bring a preset back.
+- **`covers` works within one timing.** During a drag, an `on: "last"` effect
+  does not suppress the `"change"` effect it covers, so live feedback keeps
+  running until the drag ends. Suppressing it would leave the scene frozen
+  mid-drag.
+- **Boot waits for the seed file** before picking "the most recent preset"
+  when nothing is saved, so a full code recipe can't win just by being
+  synchronous. A dropped file that names none of the params is refused as
+  "not a preset".

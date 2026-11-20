@@ -14,8 +14,6 @@ interface Entry<P> {
 export interface UndoHistory {
   undo(): boolean;
   redo(): boolean;
-  readonly canUndo: boolean;
-  readonly canRedo: boolean;
 }
 
 /**
@@ -64,23 +62,19 @@ export function installUndo<P extends Params>(
     for (const key of Object.keys(entry.diff) as ParamKey<P>[]) {
       patch[key] = entry.diff[key]![side] as P[ParamKey<P>];
     }
-    kit.apply(patch, { label: entry.label, source });
+    const changed = kit.apply(patch, { label: entry.label, source });
     to.push(entry);
-    kit.notify(
-      `${source === "undo" ? "Undo" : "Redo"}: ${entry.label}`,
-      "undo",
-    );
+    // The values may already match (another change put them back): say nothing then.
+    if (changed.length > 0)
+      kit.notify(
+        `${source === "undo" ? "Undo" : "Redo"}: ${entry.label}`,
+        "undo",
+      );
     return true;
   }
 
   return {
     undo: () => step(past, future, "from", "undo"),
     redo: () => step(future, past, "to", "redo"),
-    get canUndo() {
-      return past.length > 0;
-    },
-    get canRedo() {
-      return future.length > 0;
-    },
   };
 }
