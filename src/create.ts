@@ -48,6 +48,11 @@ export interface KitOptions<P extends Params> {
   defaults?: P;
   /** Logs controls the kit skipped, and other diagnostics. */
   debug?: boolean;
+  /**
+   * Disposes a live pane with the same id instead of throwing. The React
+   * adapter turns this on so a hot reload cannot leave a second pane behind.
+   */
+  replaceExisting?: boolean;
   /** Pass `import.meta.hot` so a hot update disposes this pane before the module re-runs. */
   hot?: { dispose(callback: () => void): void } | undefined;
   /** Toast settings, or `false` for none (messages then go to the console in debug mode). */
@@ -176,6 +181,7 @@ export function createPane<P extends Params>(
       defaults: config.defaults,
       keys: config.keys,
       debug: config.debug,
+      replace: config.replaceExisting,
     });
   } catch (error) {
     pane.dispose();
@@ -202,6 +208,7 @@ export function attach<P extends Params>(
     defaults: options.defaults,
     keys: options.keys,
     debug: options.debug,
+    replace: options.replaceExisting,
   });
   const found = walk(pane);
   found.containers.forEach((c) => kit.wrap(c));
@@ -215,6 +222,15 @@ export function attach<P extends Params>(
     );
   }
   return finish(kit, options, true);
+}
+
+const kits = new WeakMap<object, unknown>();
+
+/** The kit behind a `ui` handle, for adapters inside this package. */
+export function kitOf<P extends Params>(ui: Ui<P>): Kit<P> {
+  const kit = kits.get(ui);
+  if (!kit) throw new Error("tweakpane-plus: not a ui handle");
+  return kit as unknown as Kit<P>;
 }
 
 /**
@@ -251,6 +267,7 @@ function finish<P extends Params>(
     installKeyboard(kit, history, options.keyboard ?? {});
   const presets = installPresets(kit, store, storage ?? {});
   const ui = makeUi(kit, { history, session, presets });
+  kits.set(ui, kit);
   if (options.appendPanels !== false) appendPanels(kit, presets);
   options.hot?.dispose(() => ui.dispose());
   return Object.assign(ui, { ui });

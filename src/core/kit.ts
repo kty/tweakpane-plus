@@ -71,7 +71,7 @@ export interface TransactionHandle {
   end(): void;
 }
 
-const liveIds = new Set<string>();
+const live = new Map<string, { dispose(): void }>();
 
 type AnyContainer = Pane | FolderApi | TabPageApi;
 
@@ -126,17 +126,25 @@ export class Kit<P extends Params> {
     defaults?: P;
     keys?: KeysConfig<P>;
     debug?: boolean;
+    /** Dispose a live pane with the same id instead of throwing (hot reload). */
+    replace?: boolean;
   }) {
     if (!config.id)
       throw new Error(
         "tweakpane-plus: `id` is required (it namespaces stored state).",
       );
-    if (liveIds.has(config.id)) {
+    const existing = live.get(config.id);
+    if (existing && config.replace) {
+      console.warn(
+        `[tweakpane-plus] replacing the live pane "${config.id}" (left behind by a hot reload?)`,
+      );
+      existing.dispose();
+    } else if (existing) {
       throw new Error(
         `tweakpane-plus: a pane with id "${config.id}" already exists. Each tool needs its own id, or dispose the old one first.`,
       );
     }
-    liveIds.add(config.id);
+    live.set(config.id, this);
     this.id = config.id;
     this.pane = config.pane;
     this.params = config.params;
@@ -582,7 +590,7 @@ export class Kit<P extends Params> {
     this.updateHooks_.length = 0;
     this.bindingHooks_.length = 0;
     this.folderHooks_.length = 0;
-    liveIds.delete(this.id);
+    if (live.get(this.id) === this) live.delete(this.id);
   }
 }
 
