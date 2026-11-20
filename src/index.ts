@@ -12,6 +12,7 @@ export type {
 export type { TransactionHandle } from "./core/kit.js";
 export type { ToastOptions } from "./features/toast.js";
 export type { UndoOptions } from "./features/undo.js";
+export type { StorageOptions, StoredSession } from "./features/persist.js";
 export type {
   ChangeSource,
   Effect,

@@ -11,6 +11,12 @@ import {
   type UndoOptions,
 } from "./features/undo.js";
 import { matches, onShortcut, type Shortcut } from "./features/keyboard.js";
+import { createStore } from "./features/store.js";
+import {
+  installSession,
+  type Session,
+  type StorageOptions,
+} from "./features/persist.js";
 import type { PlusBindingParams, PlusPane } from "./core/plus-types.js";
 import type {
   BindingApi,
@@ -42,6 +48,8 @@ export interface KitOptions<P extends Params> {
   undo?: false | UndoOptions;
   /** Shortcut settings, or `false` to register none. */
   keyboard?: false | KeyboardOptions;
+  /** Session and preset storage settings, or `false` to keep nothing across reloads. */
+  storage?: false | StorageOptions;
 }
 
 /** The kit registers these shortcuts only. Each takes a combo, a list of combos, or `false`. */
@@ -139,7 +147,7 @@ export function createPane<P extends Params>(
   }
   kit.wrap(pane);
   kit.addDisposer(() => pane.dispose());
-  return finish(kit, config);
+  return finish(kit, config, false);
 }
 
 /**
@@ -170,18 +178,31 @@ export function attach<P extends Params>(
       b.readonly ? { readonly: true } : { label: b.binding.label ?? undefined },
     );
   }
-  return finish(kit, options);
+  return finish(kit, options, true);
 }
 
+/**
+ * Installs the features. `existing` is true for `attach`: controls already
+ * exist, so a restored session must run effects to bring the scene along.
+ */
 function finish<P extends Params>(
   kit: Kit<P>,
   options: KitOptions<P>,
+  existing: boolean,
 ): PaneKit<P> {
   if (options.toast !== false) {
     const toast = createToast(() => kit.pane.element, options.toast);
     kit.notify = toast.show;
     kit.addDisposer(toast.dispose);
   }
+  const storage = options.storage === false ? null : (options.storage ?? {});
+  const store = createStore(kit.id, storage?.storage, (m, c) =>
+    kit.notify(m, c),
+  );
+  const session: Session | null = storage
+    ? installSession(kit, store, storage, existing)
+    : null;
+  void session;
   installDynamicProps(kit);
   if (options.resetButtons !== false) installResetButtons(kit);
   const history =
