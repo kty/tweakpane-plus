@@ -17,6 +17,11 @@ import {
   type Session,
   type StorageOptions,
 } from "./features/persist.js";
+import {
+  installMobileCollapse,
+  SMALL_SCREEN,
+  togglePanel,
+} from "./features/panel.js";
 import type { PlusBindingParams, PlusPane } from "./core/plus-types.js";
 import type {
   BindingApi,
@@ -50,6 +55,11 @@ export interface KitOptions<P extends Params> {
   keyboard?: false | KeyboardOptions;
   /** Session and preset storage settings, or `false` to keep nothing across reloads. */
   storage?: false | StorageOptions;
+  /**
+   * Media query under which every folder starts collapsed. Default
+   * `"(max-width: 640px)"`; `false` leaves folders as authored.
+   */
+  mobile?: false | string;
 }
 
 /** The kit registers these shortcuts only. Each takes a combo, a list of combos, or `false`. */
@@ -58,6 +68,15 @@ export interface KeyboardOptions {
   undo?: Shortcut;
   /** Default `["mod+shift+z", "mod+y"]`. */
   redo?: Shortcut;
+  /** Toggles the panel. Default `"h"`. */
+  hide?: Shortcut;
+  /**
+   * `"pane"` (default) toggles Tweakpane's own hidden state; `"class"` toggles
+   * `hideClass` on the host container instead, so CSS can animate the panel away.
+   */
+  hideMode?: "pane" | "class";
+  /** The class `hideMode: "class"` toggles. Default `"tpp-hidden"`. */
+  hideClass?: string;
 }
 
 export interface CreatePaneConfig<P extends Params> extends KitOptions<P> {
@@ -204,6 +223,8 @@ function finish<P extends Params>(
     : null;
   void session;
   installDynamicProps(kit);
+  if (options.mobile !== false)
+    installMobileCollapse(kit, options.mobile ?? SMALL_SCREEN);
   if (options.resetButtons !== false) installResetButtons(kit);
   const history =
     options.undo === false ? null : installUndo(kit, options.undo);
@@ -225,12 +246,21 @@ function installKeyboard<P extends Params>(
 ): void {
   const undo = options.undo ?? "mod+z";
   const redo = options.redo ?? ["mod+shift+z", "mod+y"];
+  const hide = options.hide ?? "h";
   const win = kit.pane.document.defaultView;
   if (!win) return;
   kit.addDisposer(
     onShortcut(win, (event) => {
       if (history && matches(event, undo)) return (history.undo(), true);
       if (history && matches(event, redo)) return (history.redo(), true);
+      if (matches(event, hide)) {
+        togglePanel(
+          kit,
+          options.hideMode ?? "pane",
+          options.hideClass ?? "tpp-hidden",
+        );
+        return true;
+      }
       return false;
     }),
   );
