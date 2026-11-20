@@ -11,7 +11,12 @@ import {
   type UndoOptions,
 } from "./features/undo.js";
 import { matches, onShortcut, type Shortcut } from "./features/keyboard.js";
-import { createStore } from "./features/store.js";
+import { createStore, memoryStorage } from "./features/store.js";
+import {
+  installPresets,
+  type PresetsApi,
+  type PresetsInternal,
+} from "./features/presets.js";
 import {
   installSession,
   type Session,
@@ -49,6 +54,11 @@ export interface KitOptions<P extends Params> {
   toast?: false | ToastOptions;
   /** `false` leaves rows without a ↺ button. */
   resetButtons?: boolean;
+  /**
+   * `false` stops the kit appending the Presets folder (and Reset all) on its
+   * own; place them with `ui.addPresets` / `ui.addActions`, or not at all.
+   */
+  appendPanels?: boolean;
   /** Undo history settings, or `false` for none. */
   undo?: false | UndoOptions;
   /** Shortcut settings, or `false` to register none. */
@@ -126,6 +136,13 @@ export interface Ui<P extends Params> {
   redo(): boolean;
   /** Returns one param to its code default through the pipeline (one undo entry). */
   reset(key: ParamKey<P>): void;
+  /** The preset library. */
+  presets: PresetsApi;
+  /**
+   * Places the Presets controls in a container of your choice. Without this
+   * call they are appended to the pane in a collapsed folder.
+   */
+  addPresets(container: Container): void;
   /** Shows a toast (or logs, with the toast switched off). */
   notify(message: string, category?: ToastCategory): void;
   /** Removes every listener and element the kit added; disposes the pane if the kit created it. */
@@ -215,13 +232,15 @@ function finish<P extends Params>(
     kit.addDisposer(toast.dispose);
   }
   const storage = options.storage === false ? null : (options.storage ?? {});
-  const store = createStore(kit.id, storage?.storage, (m, c) =>
-    kit.notify(m, c),
+  // With storage off, presets still work for the session, in memory.
+  const store = createStore(
+    kit.id,
+    storage ? storage.storage : memoryStorage(),
+    (m, c) => kit.notify(m, c),
   );
   const session: Session | null = storage
     ? installSession(kit, store, storage, existing)
     : null;
-  void session;
   installDynamicProps(kit);
   if (options.mobile !== false)
     installMobileCollapse(kit, options.mobile ?? SMALL_SCREEN);
@@ -230,9 +249,36 @@ function finish<P extends Params>(
     options.undo === false ? null : installUndo(kit, options.undo);
   if (options.keyboard !== false)
     installKeyboard(kit, history, options.keyboard ?? {});
-  const ui = makeUi(kit, history);
+  const presets = installPresets(kit, store, storage ?? {});
+  const ui = makeUi(kit, { history, session, presets });
+  if (options.appendPanels !== false) appendPanels(kit, presets);
   options.hot?.dispose(() => ui.dispose());
   return Object.assign(ui, { ui });
+}
+
+/**
+ * Appends the Presets folder, collapsed, once the author's synchronous setup
+ * has run, unless the author placed it with `ui.addPresets`.
+ */
+function appendPanels<P extends Params>(
+  kit: Kit<P>,
+  presets: PresetsInternal<P>,
+): void {
+  queueMicrotask(() => {
+    if (kit.disposed || presets.mounted) return;
+    const folder = (kit.pane as PlusPane<P>).addFolder({
+      title: "Presets",
+      expanded: false,
+    });
+    presets.mount(folder);
+    kit.addDisposer(() => folder.dispose());
+  });
+}
+
+interface Features<P extends Params> {
+  history: UndoHistory | null;
+  session: Session | null;
+  presets: PresetsInternal<P>;
 }
 
 function defaultLabel(keys: string[]): string {
@@ -268,7 +314,7 @@ function installKeyboard<P extends Params>(
 
 function makeUi<P extends Params>(
   kit: Kit<P>,
-  history: UndoHistory | null,
+  { history, presets }: Features<P>,
 ): Ui<P> {
   function transaction<T>(label: string, fn?: () => T): T | TransactionHandle {
     const handle = kit.begin(label);
@@ -309,6 +355,18 @@ function makeUi<P extends Params>(
     redo: () => history?.redo() ?? false,
     reset(key) {
       resetKey(kit, key, `Reset ${key}`);
+    },
+    presets: {
+      save: (name) => presets.save(name),
+      apply: (name) => presets.apply(name),
+      remove: (name) => presets.remove(name),
+      list: () => presets.list(),
+      get selected() {
+        return presets.selected;
+      },
+    },
+    addPresets(container) {
+      presets.mount(container as Pane);
     },
     notify(message, category) {
       kit.notify(message, category);
