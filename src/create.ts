@@ -1,0 +1,196 @@
+import { Pane } from "tweakpane";
+import type { TpPluginBundle } from "@tweakpane/core";
+import { Kit, type TransactionHandle } from "./core/kit.js";
+import { walk } from "./core/walk.js";
+import type {
+  BindingApi,
+  Container,
+  KeySettings,
+  KeysConfig,
+  ParamKey,
+  Params,
+  ToastCategory,
+} from "./core/types.js";
+
+/** Options shared by `createPane` and `attach`. */
+export interface KitOptions<P extends Params> {
+  /** Required. Namespaces stored state; two live panes with one id throw. */
+  id: string;
+  /** Per-param settings, read like a schema for the params object. */
+  keys?: KeysConfig<P>;
+  /** What ↺ and Reset all return to. Defaults to a deep clone of `params` at creation. */
+  defaults?: P;
+  /** Logs controls the kit skipped, and other diagnostics. */
+  debug?: boolean;
+  /** Pass `import.meta.hot` so a hot update disposes this pane before the module re-runs. */
+  hot?: { dispose(callback: () => void): void } | undefined;
+}
+
+export interface CreatePaneConfig<P extends Params> extends KitOptions<P> {
+  /** The params object. It stays the live object: the kit writes into it. */
+  params: P;
+  container?: HTMLElement;
+  title?: string;
+  expanded?: boolean;
+  /** Third-party Tweakpane plugins, registered before anything binds. */
+  plugins?: TpPluginBundle[];
+}
+
+export interface AttachOptions<P extends Params> extends KitOptions<P> {}
+
+/** The `ui` handle. Every method is a plain closure, safe to destructure. */
+export interface Ui<P extends Params> {
+  /** The Tweakpane instance; `addBinding` / `addFolder` / `addTab` are tracked automatically. */
+  pane: Pane;
+  /** The live params object. */
+  params: P;
+  /**
+   * Changes params from outside the pane: runs effects, updates the widgets,
+   * records one undo entry and saves.
+   */
+  set(patch: Partial<P>, options?: { label?: string }): void;
+  /**
+   * Everything inside becomes one undo entry; widgets update live throughout.
+   * A function returning a promise keeps the transaction open until it settles.
+   * Without a function, returns a handle to `end()` later (a canvas drag).
+   */
+  transaction<T>(label: string, fn: () => T): T;
+  transaction(label: string): TransactionHandle;
+  /** Binds a param with settings declared at the control; they merge over `keys`. */
+  bind<K extends ParamKey<P>>(
+    container: Container,
+    key: K,
+    options?: Record<string, unknown>,
+    settings?: KeySettings<P>,
+  ): BindingApi;
+  /** Shows a toast (or logs, with the toast switched off). */
+  notify(message: string, category?: ToastCategory): void;
+  /** Removes every listener and element the kit added; disposes the pane if the kit created it. */
+  dispose(): void;
+}
+
+/** What `createPane` and `attach` return: the `ui` handle, with `pane`, `params` and `ui` alongside. */
+export type PaneKit<P extends Params> = Ui<P> & { ui: Ui<P> };
+
+/**
+ * Creates a Tweakpane instance with every feature on.
+ *
+ * Only this path can capture defaults and restore the saved session before any
+ * control exists, so there is no ordering rule for the author to get right.
+ */
+export function createPane<P extends Params>(
+  config: CreatePaneConfig<P>,
+): PaneKit<P> {
+  const pane = new Pane({
+    container: config.container,
+    title: config.title,
+    expanded: config.expanded,
+  });
+  for (const plugin of config.plugins ?? []) pane.registerPlugin(plugin);
+  let kit: Kit<P>;
+  try {
+    kit = new Kit({
+      id: config.id,
+      pane,
+      params: config.params,
+      defaults: config.defaults,
+      keys: config.keys,
+      debug: config.debug,
+    });
+  } catch (error) {
+    pane.dispose();
+    throw error;
+  }
+  kit.wrap(pane);
+  kit.addDisposer(() => pane.dispose());
+  return finish(kit, config);
+}
+
+/**
+ * Enhances a pane created elsewhere. Controls already on it are tracked when
+ * they bind to `params`; defaults are captured now, from `params` as it is.
+ */
+export function attach<P extends Params>(
+  pane: Pane,
+  params: P,
+  options: AttachOptions<P>,
+): PaneKit<P> {
+  const kit = new Kit({
+    id: options.id,
+    pane,
+    params,
+    defaults: options.defaults,
+    keys: options.keys,
+    debug: options.debug,
+  });
+  const found = walk(pane);
+  found.containers.forEach((c) => kit.wrap(c));
+  found.tabs.forEach((t) => kit.wrapTab(t));
+  for (const b of found.bindings) {
+    kit.adopt(
+      b.binding,
+      b.object,
+      b.key,
+      b.readonly ? { readonly: true } : { label: b.binding.label ?? undefined },
+    );
+  }
+  return finish(kit, options);
+}
+
+function finish<P extends Params>(
+  kit: Kit<P>,
+  options: KitOptions<P>,
+): PaneKit<P> {
+  const ui = makeUi(kit);
+  options.hot?.dispose(() => ui.dispose());
+  return Object.assign(ui, { ui });
+}
+
+function defaultLabel(keys: string[]): string {
+  return keys.length === 1 ? keys[0]! : "Change";
+}
+
+function makeUi<P extends Params>(kit: Kit<P>): Ui<P> {
+  function transaction<T>(label: string, fn?: () => T): T | TransactionHandle {
+    const handle = kit.begin(label);
+    if (!fn) return handle;
+    let result: T;
+    try {
+      result = fn();
+    } catch (error) {
+      handle.end();
+      throw error;
+    }
+    if (result instanceof Promise) {
+      return result.finally(() => handle.end()) as T;
+    }
+    handle.end();
+    return result;
+  }
+
+  return {
+    pane: kit.pane,
+    params: kit.params,
+    set(patch, options) {
+      kit.apply(patch, {
+        label: options?.label ?? defaultLabel(Object.keys(patch)),
+        source: "set",
+      });
+    },
+    transaction: transaction as Ui<P>["transaction"],
+    bind(container, key, options, settings) {
+      if (settings) kit.declare(key, settings);
+      return (container as Pane).addBinding(
+        kit.params,
+        key as never,
+        options as never,
+      );
+    },
+    notify(message, category) {
+      kit.notify(message, category);
+    },
+    dispose() {
+      kit.dispose();
+    },
+  };
+}

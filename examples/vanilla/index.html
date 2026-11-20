@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>tweakpane-plus · vanilla</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #0d0d10;
+        overflow: hidden;
+      }
+      #pane {
+        position: fixed;
+        top: 8px;
+        right: 8px;
+        width: 280px;
+        z-index: 1;
+      }
+      #hint {
+        position: fixed;
+        left: 12px;
+        bottom: 10px;
+        font:
+          12px system-ui,
+          sans-serif;
+        color: #888;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="pane"></div>
+    <div id="sketch"></div>
+    <div id="hint">
+      Drag on the canvas to move the origin · R reseeds · ⌘Z / ⌘⇧Z · H hides the
+      panel
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

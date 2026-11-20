@@ -1,0 +1,45 @@
+{
+  "name": "@kty/tweakpane-plus",
+  "version": "0.0.0",
+  "description": "Undo/redo, auto-save, presets and per-row reset for Tweakpane v4, wired through one edit pipeline.",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "sideEffects": false,
+  "packageManager": "pnpm@10.28.0",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit && pnpm --filter \"./examples/*\" exec tsc --noEmit",
+    "test": "vitest run",
+    "format": "prettier --write .",
+    "examples": "pnpm build && pnpm --filter \"./examples/*\" build"
+  },
+  "peerDependencies": {
+    "tweakpane": "^4",
+    "@tweakpane/core": "^2"
+  },
+  "peerDependenciesMeta": {
+    "@tweakpane/core": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@tweakpane/core": "^2.0.5",
+    "@types/node": "^26.6.6",
+    "happy-dom": "^21.0.4",
+    "prettier": "^3.10.1",
+    "tsup": "^9.0.0",
+    "tweakpane": "^4.0.5",
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.1"
+  }
+}
