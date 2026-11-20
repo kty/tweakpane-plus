@@ -12,6 +12,7 @@ import {
 } from "./features/undo.js";
 import { matches, onShortcut, type Shortcut } from "./features/keyboard.js";
 import { createStore, memoryStorage } from "./features/store.js";
+import { installActions, type Actions } from "./features/actions.js";
 import {
   installPresets,
   type PresetsApi,
@@ -139,8 +140,15 @@ export interface Ui<P extends Params> {
   undo(): boolean;
   /** Redoes the last undone change; returns `false` when there is nothing to redo. */
   redo(): boolean;
-  /** Returns one param to its code default through the pipeline (one undo entry). */
-  reset(key: ParamKey<P>): void;
+  /** Returns one param, or with no key every param (Reset all), to its code default: one undo entry. */
+  reset(key?: ParamKey<P>): void;
+  /** Clears the stored session and stops saving until reload, with a toast saying so. */
+  forgetSession(): void;
+  /**
+   * Places the Reset all button in a container of your choice. Without this
+   * call it is appended to the pane, collapsed, with the Presets folder.
+   */
+  addActions(container: Container): void;
   /** The preset library. */
   presets: PresetsApi;
   /**
@@ -266,9 +274,10 @@ function finish<P extends Params>(
   if (options.keyboard !== false)
     installKeyboard(kit, history, options.keyboard ?? {});
   const presets = installPresets(kit, store, storage ?? {});
-  const ui = makeUi(kit, { history, session, presets });
+  const actions = installActions(kit, session, store);
+  const ui = makeUi(kit, { history, session, presets, actions });
   kits.set(ui, kit);
-  if (options.appendPanels !== false) appendPanels(kit, presets);
+  if (options.appendPanels !== false) appendPanels(kit, presets, actions);
   options.hot?.dispose(() => ui.dispose());
   return Object.assign(ui, { ui });
 }
@@ -280,15 +289,26 @@ function finish<P extends Params>(
 function appendPanels<P extends Params>(
   kit: Kit<P>,
   presets: PresetsInternal<P>,
+  actions: Actions,
 ): void {
   queueMicrotask(() => {
-    if (kit.disposed || presets.mounted) return;
-    const folder = (kit.pane as PlusPane<P>).addFolder({
-      title: "Presets",
-      expanded: false,
-    });
-    presets.mount(folder);
-    kit.addDisposer(() => folder.dispose());
+    if (kit.disposed) return;
+    const pane = kit.pane as PlusPane<P>;
+    const add = (title: string) => {
+      const folder = pane.addFolder({ title, expanded: false });
+      kit.addDisposer(() => folder.dispose());
+      return folder;
+    };
+    if (!presets.mounted) {
+      const folder = add("Presets");
+      presets.mount(folder);
+      if (!actions.mounted) {
+        folder.addBlade({ view: "separator" });
+        actions.mount(folder);
+      }
+    } else if (!actions.mounted) {
+      actions.mount(add("Actions"));
+    }
   });
 }
 
@@ -296,6 +316,7 @@ interface Features<P extends Params> {
   history: UndoHistory | null;
   session: Session | null;
   presets: PresetsInternal<P>;
+  actions: Actions;
 }
 
 function defaultLabel(keys: string[]): string {
@@ -331,7 +352,7 @@ function installKeyboard<P extends Params>(
 
 function makeUi<P extends Params>(
   kit: Kit<P>,
-  { history, presets }: Features<P>,
+  { history, presets, actions }: Features<P>,
 ): Ui<P> {
   function transaction<T>(label: string, fn?: () => T): T | TransactionHandle {
     const handle = kit.begin(label);
@@ -371,7 +392,14 @@ function makeUi<P extends Params>(
     undo: () => history?.undo() ?? false,
     redo: () => history?.redo() ?? false,
     reset(key) {
-      resetKey(kit, key, `Reset ${key}`);
+      if (key === undefined) actions.resetAll();
+      else resetKey(kit, key, `Reset ${key}`);
+    },
+    forgetSession() {
+      actions.forgetSession();
+    },
+    addActions(container) {
+      actions.mount(container as Pane);
     },
     presets: {
       save: (name) => presets.save(name),
