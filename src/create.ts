@@ -5,6 +5,12 @@ import { walk } from "./core/walk.js";
 import { createToast, type ToastOptions } from "./features/toast.js";
 import { installResetButtons, resetKey } from "./features/reset.js";
 import { installDynamicProps } from "./features/dynamic.js";
+import {
+  installUndo,
+  type UndoHistory,
+  type UndoOptions,
+} from "./features/undo.js";
+import { matches, onShortcut, type Shortcut } from "./features/keyboard.js";
 import type { PlusBindingParams, PlusPane } from "./core/plus-types.js";
 import type {
   BindingApi,
@@ -32,6 +38,18 @@ export interface KitOptions<P extends Params> {
   toast?: false | ToastOptions;
   /** `false` leaves rows without a ↺ button. */
   resetButtons?: boolean;
+  /** Undo history settings, or `false` for none. */
+  undo?: false | UndoOptions;
+  /** Shortcut settings, or `false` to register none. */
+  keyboard?: false | KeyboardOptions;
+}
+
+/** The kit registers these shortcuts only. Each takes a combo, a list of combos, or `false`. */
+export interface KeyboardOptions {
+  /** Default `"mod+z"` (⌘Z / Ctrl+Z). */
+  undo?: Shortcut;
+  /** Default `["mod+shift+z", "mod+y"]`. */
+  redo?: Shortcut;
 }
 
 export interface CreatePaneConfig<P extends Params> extends KitOptions<P> {
@@ -75,6 +93,10 @@ export interface Ui<P extends Params> {
     options?: PlusBindingParams<P>,
     settings?: KeySettings<P>,
   ): BindingApi;
+  /** Undoes the last change; returns `false` when there is nothing to undo. */
+  undo(): boolean;
+  /** Redoes the last undone change; returns `false` when there is nothing to redo. */
+  redo(): boolean;
   /** Returns one param to its code default through the pipeline (one undo entry). */
   reset(key: ParamKey<P>): void;
   /** Shows a toast (or logs, with the toast switched off). */
@@ -162,7 +184,11 @@ function finish<P extends Params>(
   }
   installDynamicProps(kit);
   if (options.resetButtons !== false) installResetButtons(kit);
-  const ui = makeUi(kit);
+  const history =
+    options.undo === false ? null : installUndo(kit, options.undo);
+  if (options.keyboard !== false)
+    installKeyboard(kit, history, options.keyboard ?? {});
+  const ui = makeUi(kit, history);
   options.hot?.dispose(() => ui.dispose());
   return Object.assign(ui, { ui });
 }
@@ -171,7 +197,28 @@ function defaultLabel(keys: string[]): string {
   return keys.length === 1 ? keys[0]! : "Change";
 }
 
-function makeUi<P extends Params>(kit: Kit<P>): Ui<P> {
+function installKeyboard<P extends Params>(
+  kit: Kit<P>,
+  history: UndoHistory | null,
+  options: KeyboardOptions,
+): void {
+  const undo = options.undo ?? "mod+z";
+  const redo = options.redo ?? ["mod+shift+z", "mod+y"];
+  const win = kit.pane.document.defaultView;
+  if (!win) return;
+  kit.addDisposer(
+    onShortcut(win, (event) => {
+      if (history && matches(event, undo)) return (history.undo(), true);
+      if (history && matches(event, redo)) return (history.redo(), true);
+      return false;
+    }),
+  );
+}
+
+function makeUi<P extends Params>(
+  kit: Kit<P>,
+  history: UndoHistory | null,
+): Ui<P> {
   function transaction<T>(label: string, fn?: () => T): T | TransactionHandle {
     const handle = kit.begin(label);
     if (!fn) return handle;
@@ -207,6 +254,8 @@ function makeUi<P extends Params>(kit: Kit<P>): Ui<P> {
         options as never,
       );
     },
+    undo: () => history?.undo() ?? false,
+    redo: () => history?.redo() ?? false,
     reset(key) {
       resetKey(kit, key, `Reset ${key}`);
     },

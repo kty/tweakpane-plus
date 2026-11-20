@@ -1,12 +1,17 @@
 export { createPane, attach } from "./create.js";
+export { isTyping } from "./features/keyboard.js";
+export type { Shortcut } from "./features/keyboard.js";
 export type {
   CreatePaneConfig,
   AttachOptions,
   KitOptions,
+  KeyboardOptions,
   Ui,
   PaneKit,
 } from "./create.js";
 export type { TransactionHandle } from "./core/kit.js";
+export type { ToastOptions } from "./features/toast.js";
+export type { UndoOptions } from "./features/undo.js";
 export type {
   ChangeSource,
   Effect,
