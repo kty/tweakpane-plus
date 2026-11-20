@@ -2,6 +2,8 @@ import { Pane } from "tweakpane";
 import type { TpPluginBundle } from "@tweakpane/core";
 import { Kit, type TransactionHandle } from "./core/kit.js";
 import { walk } from "./core/walk.js";
+import { createToast, type ToastOptions } from "./features/toast.js";
+import { installResetButtons, resetKey } from "./features/reset.js";
 import type {
   BindingApi,
   Container,
@@ -24,6 +26,10 @@ export interface KitOptions<P extends Params> {
   debug?: boolean;
   /** Pass `import.meta.hot` so a hot update disposes this pane before the module re-runs. */
   hot?: { dispose(callback: () => void): void } | undefined;
+  /** Toast settings, or `false` for none (messages then go to the console in debug mode). */
+  toast?: false | ToastOptions;
+  /** `false` leaves rows without a ↺ button. */
+  resetButtons?: boolean;
 }
 
 export interface CreatePaneConfig<P extends Params> extends KitOptions<P> {
@@ -63,6 +69,8 @@ export interface Ui<P extends Params> {
     options?: Record<string, unknown>,
     settings?: KeySettings<P>,
   ): BindingApi;
+  /** Returns one param to its code default through the pipeline (one undo entry). */
+  reset(key: ParamKey<P>): void;
   /** Shows a toast (or logs, with the toast switched off). */
   notify(message: string, category?: ToastCategory): void;
   /** Removes every listener and element the kit added; disposes the pane if the kit created it. */
@@ -141,6 +149,12 @@ function finish<P extends Params>(
   kit: Kit<P>,
   options: KitOptions<P>,
 ): PaneKit<P> {
+  if (options.toast !== false) {
+    const toast = createToast(() => kit.pane.element, options.toast);
+    kit.notify = toast.show;
+    kit.addDisposer(toast.dispose);
+  }
+  if (options.resetButtons !== false) installResetButtons(kit);
   const ui = makeUi(kit);
   options.hot?.dispose(() => ui.dispose());
   return Object.assign(ui, { ui });
@@ -185,6 +199,9 @@ function makeUi<P extends Params>(kit: Kit<P>): Ui<P> {
         key as never,
         options as never,
       );
+    },
+    reset(key) {
+      resetKey(kit, key, `Reset ${key}`);
     },
     notify(message, category) {
       kit.notify(message, category);
