@@ -28,10 +28,7 @@ export interface StoredSession {
 export interface Session {
   /** True when a stored session was applied at start-up. */
   readonly restored: boolean;
-  /**
-   * Stores an empty session, so a reload lands on the code defaults rather
-   * than booting into a preset; auto-save continues.
-   */
+  /** Removes the stored session; auto-save continues. */
   clear(): void;
   /** Removes the stored session and stops writing until reload. */
   forget(): void;
@@ -156,8 +153,7 @@ export function installSession<P extends Params>(
     clear() {
       clearTimeout(timer);
       dirty = false;
-      if (store.enabled)
-        store.write("session", { version, values: {} } satisfies StoredSession);
+      store.remove("session");
     },
     forget() {
       clearTimeout(timer);

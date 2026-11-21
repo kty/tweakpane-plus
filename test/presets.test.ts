@@ -152,9 +152,10 @@ describe("the preset library", () => {
     expect(params).toEqual({ a: 2, b: 2 });
   });
 
-  it("remembers the selected preset across reloads", async () => {
+  it("remembers the selected preset across reloads, along with the saved values", async () => {
     const id = uid();
     const first = make({ id, params: { a: 1 } });
+    first.set({ a: 2 });
     first.presets.save("Keep");
     first.dispose();
     const second = make({ id, params: { a: 1 } });

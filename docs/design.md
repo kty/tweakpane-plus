@@ -257,8 +257,13 @@ was chosen to keep the spec's intent; revisit any of them freely.
   exactly the keys `values` and `partial`.
 - **Export** writes seed-file and saved presets, not code recipes: those already
   live in code, and re-exporting them would turn patches into file presets.
-- **Boot** never lands on a *partial* code recipe ("grain off" is a tweak, not a
-  direction), and it never overrides edits made while `presets.json` loads.
+- **Start-up never applies a preset.** A returning visitor gets their saved
+  values back. A first visit opens on the code's values, whatever presets
+  exist. The spec's rule ("otherwise the last-selected preset, otherwise the
+  most recent one") was dropped on 2026-11-21: it made the starting look
+  depend on the order of `presets.json`, and it made the look jump once that
+  file arrived. A remembered preset selection is only shown alongside the
+  saved session it belongs to.
 - **`forgetSession()`** also clears the remembered preset selection. It keeps the
   preset library, which is the user's own work.
 - **"Is the user typing?"** treats checkboxes, radios, buttons, range and colour
@@ -268,7 +273,7 @@ was chosen to keep the spec's intent; revisit any of them freely.
   To re-apply a preset, pick "—" first. Picking "—" also deselects.
 - **Presets and Reset all** are appended in a microtask after `createPane`, so the
   author's synchronous setup comes first. Calling `ui.addPresets` / `ui.addActions`
-  later than that appends a second copy. `appendPanels: false` turns it off.
+  after that only warns. `appendPanels: false` turns it off.
 - **CI** landed with the walking skeleton (#12), not with the release (#11), so the
   parallel lanes merge against a guard.
 - **Release.** `pnpm release x.y.z` commits the version bump on the branch, then
@@ -277,13 +282,11 @@ was chosen to keep the spec's intent; revisit any of them freely.
 - **Standalone entries** are `withUndo` / `withPersist` / `withPresets` /
   `withReset(pane, params, { id })` and `createToast(element)`. Each is `attach`
   with only its feature on. The pipeline always comes along.
-- **Reset all survives a reload.** It stores an empty session and clears the
-  remembered preset, so the boot rule doesn't bring a preset back.
+- **Reset all** also clears the remembered preset, so the panel doesn't name a
+  preset the values no longer match.
 - **`covers` works within one timing.** During a drag, an `on: "last"` effect
   does not suppress the `"change"` effect it covers, so live feedback keeps
   running until the drag ends. Suppressing it would leave the scene frozen
   mid-drag.
-- **Boot waits for the seed file** before picking "the most recent preset"
-  when nothing is saved, so a full code recipe can't win just by being
-  synchronous. A dropped file that names none of the params is refused as
-  "not a preset".
+- **A dropped file that names none of the params** (a `package.json`, say) is
+  refused as "not a preset" rather than resetting everything.

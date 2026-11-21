@@ -2,7 +2,6 @@ import type { ButtonApi } from "@tweakpane/core";
 import { isPlainObject } from "../core/clone.js";
 import type { Kit } from "../core/kit.js";
 import type { Params } from "../core/types.js";
-import type { Session } from "./persist.js";
 import type { PresetsInternal } from "./presets.js";
 
 /** A code recipe: a patch by default, or with `partial: false` a full replacement. */
@@ -97,15 +96,13 @@ export function parsePresets(json: unknown): Parsed | null {
 /**
  * Getting directions in and out: code recipes, a read-only seed bundle fetched
  * from a relative `presets.json` (so a sub-path deploy finds it), export,
- * and drag-and-drop of `.json` files. Also the boot rule: a restored session
- * wins; otherwise the last-selected preset; otherwise the most recent one.
+ * and drag-and-drop of `.json` files. Nothing here changes the values at
+ * start-up: a first visit opens on the code's values.
  */
 export function installSharing<P extends Params>(
   kit: Kit<P>,
   presets: PresetsInternal<P>,
-  session: Session | null,
   options: SharingOptions<P>,
-  bootWithEffects: boolean,
 ): Sharing {
   const win = kit.pane.document.defaultView;
 
@@ -123,43 +120,6 @@ export function installSharing<P extends Params>(
   });
   if (recipes.length) presets.addSource("code", recipes);
 
-  // Boot: decide now if we can, or once the seed file is in.
-  let seeding = false;
-  let touched = false;
-  const stopWatching = kit.onCommit(() => (touched = true));
-  let booted = !!session?.restored;
-  const boot = (final: boolean) => {
-    if (booted || touched || kit.disposed) return;
-    const all = presets.entries();
-    const wanted = presets.selected;
-    let pick = wanted ? all.find((e) => e.name === wanted) : undefined;
-    if (!pick && wanted && !final) return; // it may be in the seed file
-    if (!pick) {
-      // The most recent: the last saved, else the last seed-file preset. Partial
-      // code recipes are tweaks rather than directions, so they never boot.
-      const candidates = all.filter((e) => !(e.source === "code" && e.partial));
-      const saved = candidates.filter((e) => e.source === "saved");
-      if (!saved.length && !final && seeding) return; // the seed file may hold a later one
-      pick = (saved.length ? saved : candidates).at(-1);
-      if (!pick && !final) return;
-    }
-    booted = true;
-    stopWatching();
-    if (!pick) return;
-    presets.setSelected(pick.name);
-    presets.applyValues(
-      pick.values,
-      pick.partial,
-      `Preset “${pick.name}”`,
-      pick.version,
-      {
-        commit: false,
-        effects: bootWithEffects || final,
-        quiet: true,
-      },
-    );
-  };
-
   // The seed file. Resolved against the document, so it follows a sub-path deploy.
   let ready: Promise<void> = Promise.resolve();
   if (options.file !== false && typeof fetch === "function") {
@@ -171,7 +131,6 @@ export function installSharing<P extends Params>(
       url = undefined;
     }
     if (url && /^https?:|^file:/.test(url)) {
-      seeding = true;
       ready = fetch(url)
         .then((response) => (response.ok ? response.json() : undefined))
         .then((json) => {
@@ -194,8 +153,6 @@ export function installSharing<P extends Params>(
         });
     }
   }
-  boot(false);
-  ready = ready.then(() => boot(true));
 
   // Export.
   const exportBundle = ({ download = true } = {}): PresetBundle => {

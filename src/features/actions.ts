@@ -34,8 +34,6 @@ export function installActions<P extends Params>(
     },
     resetAll() {
       kit.apply(kit.defaults(), { label: "Reset all", source: "reset" });
-      // An empty stored session (not a missing one) and no remembered preset,
-      // so the boot rule doesn't bring a preset back on reload.
       session?.clear();
       deselectPreset();
       kit.notify("Reset all", "reset");

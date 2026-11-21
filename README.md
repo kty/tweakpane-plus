@@ -88,7 +88,7 @@ Effects run in declaration order. A change only counts when the value really cha
 
 - `storage: { version, migrate(values, fromVersion), debounce, storage, beforeSave }`, or `false`. Stored under `tweakpane-plus:<id>:session | presets | selected`.
 - `presets: { calm: { speed: 2 }, base: { values: {…}, partial: false } }`: code recipes. A recipe is a patch unless `partial: false`.
-- `presetsFile`: a read-only seed bundle fetched from the relative path `"presets.json"` (the default), or `false`. Commit an export there to ship directions with the tool.
+- `presetsFile`: a read-only seed bundle fetched from the relative path `"presets.json"` (the default), or `false`. Commit an export there to ship directions with the tool. Presets are never applied at start-up: a returning visitor gets their saved values back, and a first visit opens on the values in your code.
 - `keyboard: { undo, redo, hide, hideMode: "pane" | "class", hideClass }`, or `false`. Combos look like `"mod+z"`; hide defaults to `h`.
 - `toast: { duration, categories: { undo: false, … } }`, or `false`.
 - `mobile`: the media query under which every folder starts collapsed (default `"(max-width: 640px)"`), or `false`.

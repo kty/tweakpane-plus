@@ -294,18 +294,16 @@ function install<P extends Params>(
   const actions = installActions(kit, session, store, () =>
     presets.setSelected(undefined),
   );
-  const sharing = installSharing(
-    kit,
-    presets,
-    session,
-    {
-      recipes: options.presets,
-      file: options.presetsFile,
-      drop: options.drop,
-      version: storage?.version ?? 1,
-    },
-    existing,
-  );
+  // A first visit opens on the code's values. The remembered preset only
+  // means something alongside the session it was chosen in.
+  if (!session?.restored && presets.selected !== undefined)
+    presets.setSelected(undefined);
+  const sharing = installSharing(kit, presets, {
+    recipes: options.presets,
+    file: options.presetsFile,
+    drop: options.drop,
+    version: storage?.version ?? 1,
+  });
   const ui = makeUi(kit, { history, presets, actions, sharing });
   kits.set(ui, kit);
   if (options.appendPanels !== false) appendPanels(kit, presets, actions);

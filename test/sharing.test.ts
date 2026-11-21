@@ -274,99 +274,48 @@ describe("drag and drop", () => {
   });
 });
 
-describe("boot precedence", () => {
-  it("a restored session wins", async () => {
+describe("start-up", () => {
+  it("a returning visitor gets their saved values back", async () => {
     noFile();
     const id = uid();
     const first = make({ id, params: { a: 1 } });
     first.set({ a: 4 });
-    first.presets.save("Five");
+    first.presets.save("Four");
     first.set({ a: 6 });
     first.dispose();
     const second = make({ id, params: { a: 1 } });
     await second.presets.ready();
     expect(second.params.a).toBe(6);
+    expect(second.presets.selected).toBe("Four");
   });
 
-  it("otherwise the last-selected preset is applied", async () => {
+  it("a first visit opens on the code's values, whatever presets exist", async () => {
+    serve({
+      "/tools/sky/presets.json": { presets: { dusk: { values: { a: 8 } } } },
+    });
+    const effect = vi.fn();
+    const { params, presets } = make({
+      params: { a: 1 },
+      keys: { a: { effect } },
+      presets: { base: { values: { a: 3 }, partial: false } },
+    });
+    await presets.ready();
+    expect(params.a).toBe(1);
+    expect(presets.selected).toBeUndefined();
+    expect(effect).not.toHaveBeenCalled();
+  });
+
+  it("without a saved session, a remembered preset is not applied or shown", async () => {
     noFile();
     const id = uid();
     const first = make({ id, params: { a: 1 } });
     first.set({ a: 2 });
     first.presets.save("Two");
-    first.set({ a: 3 });
-    first.presets.save("Three");
-    first.presets.apply("Two");
     first.dispose();
-    localStorage.removeItem(`tweakpane-plus:${id}:session`); // a fresh browser profile, say
+    localStorage.removeItem(`tweakpane-plus:${id}:session`);
     const second = make({ id, params: { a: 1 } });
     await second.presets.ready();
-    expect(second.params.a).toBe(2);
-    expect(second.presets.selected).toBe("Two");
-  });
-
-  it("otherwise the most recent preset, waiting for the seed file", async () => {
-    serve({
-      "/tools/sky/presets.json": {
-        presets: { first: { values: { a: 7 } }, last: { values: { a: 8 } } },
-      },
-    });
-    const effect = vi.fn();
-    const { params, presets, undo } = make({
-      params: { a: 1 },
-      keys: { a: { effect } },
-    });
-    expect(params.a).toBe(1);
-    await presets.ready();
-    expect(params.a).toBe(8);
-    expect(effect).toHaveBeenCalledTimes(1);
-    expect(undo()).toBe(false);
-  });
-
-  it("waits for the seed file before booting into a full code recipe", async () => {
-    serve({
-      "/tools/sky/presets.json": { presets: { dusk: { values: { a: 8 } } } },
-    });
-    const { params, presets } = make({
-      params: { a: 1 },
-      presets: { base: { values: { a: 3 }, partial: false } },
-    });
-    expect(params.a).toBe(1);
-    await presets.ready();
-    expect(params.a).toBe(8);
-    expect(presets.selected).toBe("dusk");
-  });
-
-  it("never boots into a partial code recipe", async () => {
-    noFile();
-    const { params, presets } = make({
-      params: { a: 1 },
-      presets: { tweak: { a: 9 } },
-    });
-    await presets.ready();
-    expect(params.a).toBe(1);
-  });
-
-  it("does not override edits made before the seed file arrived", async () => {
-    let release!: () => void;
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(
-        () =>
-          new Promise<Response>((resolve) => {
-            release = () =>
-              resolve(
-                new Response(
-                  JSON.stringify({ presets: { p: { values: { a: 5 } } } }),
-                ),
-              );
-          }),
-      ),
-    );
-    const { params, presets, set } = make({ params: { a: 1 } });
-    set({ a: 3 });
-    release();
-    await presets.ready();
-    expect(params.a).toBe(3);
+    expect(second.params.a).toBe(1);
+    expect(second.presets.selected).toBeUndefined();
   });
 });

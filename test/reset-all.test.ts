@@ -81,7 +81,7 @@ describe("Reset all", () => {
     vi.runAllTimers();
     expect(stored(id)).not.toBeNull();
     reset();
-    expect(JSON.parse(stored(id)!).values).toEqual({});
+    expect(stored(id)).toBeNull();
     set({ a: 7 });
     vi.runAllTimers();
     expect(JSON.parse(stored(id)!).values).toEqual({ a: 7 });
