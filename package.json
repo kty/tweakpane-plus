@@ -1,6 +1,6 @@
 {
   "name": "@kty/tweakpane-plus",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Undo/redo, auto-save, presets and per-row reset for Tweakpane v4, wired through one edit pipeline.",
   "private": true,
   "license": "UNLICENSED",
